@@ -297,13 +297,30 @@
          ===================================================================== */
       const places = [
         { id: 'playways',  name: 'The Playways'},
-        { id: 'plushways', name: 'The Plushways'},
-        { id: 'bumpysfunland',    name: "Bumpy's Funland"},
-        { id: 'anywhereinn',       name: 'The Anywhere Inn'},
-        { id: 'dreamersdale',      name: "Dreamer's Dale"},
-        { id: 'veldtlands',      name: "The Veldtlands"},
-        { id: 'aureategrove',      name: "The Aureate Grove"},
-        { id: 'murmurjunction',      name: "Murmur Junction"}
+        { id: 'plushways',  name: 'The Plushways'},
+        { id: 'bumpysfunland',  name: "Bumpy's Funland"},
+        { id: 'anywhereinn',  name: 'The Anywhere Inn'},
+        { id: 'dreamersdale',  name: "Dreamer's Dale"},
+        { id: 'veldtlands',  name: "The Veldtlands"},
+        { id: 'aureategrove',  name: "The Aureate Grove"},
+        { id: 'murmurjunction',  name: "Murmur Junction"},
+        { id: 'topiarygrounds',  name: 'The Topiary Grounds'},
+        { id: 'tanglepark',  name: 'The Tanglepark'},
+        { id: 'overgrowth',  name: 'The Overgrowth'},
+        { id: 'mall',  name: 'The Mall'},
+        { id: 'underways',  name: 'The Underways'},
+        { id: 'dryplaces',  name: 'The Dry Places'},
+        { id: 'rustwarren',  name: 'The Rust Warren'},
+        { id: 'dryplaces',  name: 'The Dry Places'},
+        { id: 'scarletnarrows',  name: 'The Scarlet Narrows'},
+        { id: 'heaps',  name: 'The Heaps'},
+        { id: 'glassgarden',  name: 'The Glass Garden'},
+        { id: 'drippingdowns',  name: 'The Dripping Downs'},
+        { id: 'basement',  name: 'The Basement'},
+        { id: 'erstwhilemanor',  name: 'The Erstwhile Manor'},
+        { id: 'bubbasnursery',  name: "Bubba's Nursery"},
+        { id: 'auburnvale',  name: "The Auburn Vale"},
+        { id: 'fallowmanor',  name: "The Fallow Manor"},
       ];
 
       /* =====================================================================
@@ -319,13 +336,26 @@
                          (a two-way arrow).
          ===================================================================== */
       const links = [
+        { from: 'plushways',  to: 'erstwhilemanor', both: true },
+        { from: 'plushways',  to: 'bubbasnursery', both: true },
         { from: 'playways',  to: 'plushways', both: false },
+        { from: 'playways',  to: 'mall', both: false },
         { from: 'playways',  to: 'bumpysfunland',    both: true  },
         { from: 'playways',  to: 'anywhereinn',       both: true  },
+        { from: 'anywhereinn',  to: 'glassgarden',       both: true  },
+        { from: 'anywhereinn',  to: 'drippingdowns',       both: true  },
+        { from: 'anywhereinn',  to: 'basement',       both: true  },
         { from: 'bumpysfunland',    to: 'anywhereinn',       both: true  },
+        { from: 'bumpysfunland',    to: 'tanglepark',       both: false  },
         { from: 'dreamersdale',      to: 'plushways', both: false },
+        { from: 'veldtlands',      to: 'dreamersdale', both: false },
         { from: 'veldtlands',      to: 'aureategrove', both: false },
-        { from: 'veldtlands',      to: 'murmurjunction', both: false }
+        { from: 'veldtlands',      to: 'murmurjunction', both: false },
+        { from: 'murmurjunction',      to: 'dreamersdale', both: false },
+        { from: 'dryplaces',      to: 'underways', both: true },
+        { from: 'dryplaces',      to: 'rustwarren', both: true },
+        { from: 'dryplaces',      to: 'scarletnarrows', both: true },
+        { from: 'dryplaces',      to: 'heaps', both: true },
       ];
 
       const byId    = new Map(places.map(p => [p.id, p]));
