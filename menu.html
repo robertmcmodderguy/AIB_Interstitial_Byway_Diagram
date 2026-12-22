@@ -3,7 +3,674 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interstitial Byway Map</title><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Grid Canvas</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    :root {
+      --canvas-bg: #f9f3ec;
+      --dot-color: #dcdcdc;
+      --grid-size: 24px;        /* distance between dots */
+      --dot-radius: 1.4px;
+      --arrow: #8a5a34;         /* brown connection arrows */
+      --panel-w: 25vw;          /* side panel starts at 1/4 of the screen */
+      --ease: cubic-bezier(.22, .8, .24, 1);
+    }
+
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body.is-resizing { user-select: none; cursor: col-resize; }
+
+    #app { position: relative; display: flex; height: 100%; width: 100%; overflow: hidden; }
+
+    /* ---------- Toolbar ---------- */
+    #toolbar {
+      position: fixed;
+      top: 16px; left: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      max-width: calc(100vw - 32px);
+    }
+    #toolbar .hint {
+      font-size: .8rem;
+      color: #6c5f53;
+      background: rgba(255, 253, 249, .9);
+      border: 1px solid #e4d9cb;
+      border-radius: 6px;
+      padding: 5px 10px;
+    }
+    #zoom-btn { min-width: 64px; font-variant-numeric: tabular-nums; }
+
+    /* ---------- Scrollable canvas ---------- */
+    #canvas {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: auto;
+      position: relative;
+      background-color: var(--canvas-bg);
+      cursor: grab;
+    }
+    #canvas.is-panning { cursor: grabbing; user-select: none; }
+
+    /* #sizer takes the scaled size of the world so scrollbars match the zoom level */
+    #sizer { position: relative; width: 8000px; height: 8000px; }
+
+    /* The "world" is a large surface; the dot grid is painted on it and it is scaled for zoom */
+    #world {
+      position: absolute;
+      left: 0; top: 0;
+      width: 8000px;
+      height: 8000px;
+      transform-origin: 0 0;
+      background-color: var(--canvas-bg);
+      background-image: radial-gradient(circle, var(--dot-color) var(--dot-radius), transparent calc(var(--dot-radius) + 0.5px));
+      background-size: var(--grid-size) var(--grid-size);
+      background-position: 0 0;
+    }
+
+    /* Connection arrows sit under the text boxes and never catch clicks.
+       They are invisible until a box is selected, then fade in. */
+    #links {
+      position: absolute;
+      left: 0; top: 0;
+      width: 8000px; height: 8000px;
+      pointer-events: none;
+      overflow: visible;
+    }
+    #links .link { opacity: 0; transition: opacity .35s var(--ease); }
+    #links .link.is-visible { opacity: 1; }
+    #links line {
+      stroke: var(--arrow);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+    }
+    #links marker path {
+      fill: none;
+      stroke: var(--arrow);
+      stroke-width: 1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* ---------- Text boxes ----------
+       Boxes are positioned with transform (set from JS) instead of left/top,
+       so dragging never triggers a page layout. */
+    .note {
+      position: absolute;
+      left: 0; top: 0;
+      z-index: 2;
+      min-width: 180px;
+      max-width: 300px;
+      padding: 14px 22px;
+      text-align: center;
+      background: #fffdf9;
+      border: 1px solid #e4d9cb;
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(60, 40, 20, .08);
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      transition: box-shadow .25s var(--ease), border-color .25s var(--ease);
+    }
+    .note:hover { box-shadow: 0 4px 12px rgba(60, 40, 20, .12); }
+    .note.is-selected {
+      border-color: #0d6efd;
+      box-shadow: 0 0 0 3px rgba(13, 110, 253, .2);
+    }
+    .note.is-dragging { cursor: grabbing; z-index: 3; transition: none; }
+    .note-title { font-weight: 600; font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+
+    /* ---------- Side panel ----------
+       The panel overlays the right side of the screen and slides in with a transform,
+       so opening and closing it never reflows the canvas. */
+    #panel {
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      width: var(--panel-w);
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border-left: 1px solid #dee2e6;
+      box-shadow: -4px 0 16px rgba(0, 0, 0, .06);
+      z-index: 10;
+      transform: translateX(calc(100% + 24px));
+      visibility: hidden;
+      transition: transform .32s var(--ease), visibility 0s linear .32s;
+    }
+    #panel.is-open {
+      transform: none;
+      visibility: visible;
+      transition: transform .32s var(--ease), visibility 0s;
+    }
+
+    #panel-handle {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 8px;
+      cursor: col-resize;
+      z-index: 5;
+      touch-action: none;
+    }
+    #panel-handle::after {
+      content: "";
+      position: absolute;
+      left: 2px; top: 50%;
+      width: 4px; height: 48px;
+      transform: translateY(-50%);
+      border-radius: 2px;
+      background: #ced4da;
+      transition: background .15s;
+    }
+    #panel-handle:hover::after,
+    body.is-resizing #panel-handle::after { background: #0d6efd; }
+
+    #panel-inner { overflow: auto; min-width: 0; padding-left: 8px; display: flex; flex-direction: column; height: 100%; }
+    .conn-arrow { color: var(--arrow); font-weight: 700; }
+
+    @media (prefers-reduced-motion: reduce) {
+      #panel, #panel.is-open, #links .link, .note { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <button type="button" class="btn btn-light border shadow-sm btn-sm" id="zoom-btn" title="Reset zoom to 100%">100%</button>
+    <span class="hint">Drag boxes to move them &middot; click a box to open it, click again to close &middot; Ctrl + scroll to zoom</span>
+  </div>
+
+  <div id="app">
+    <!-- Canvas -->
+    <main id="canvas" aria-label="Canvas">
+      <div id="sizer">
+        <div id="world">
+          <svg id="links" aria-hidden="true">
+            <defs>
+              <marker id="head" viewBox="0 0 5 5" refX="4.5" refY="2.5"
+                      markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M0.6,0.6 L4.4,2.5 L0.6,4.4"></path>
+              </marker>
+            </defs>
+            <g id="links-layer"></g>
+          </svg>
+        </div>
+      </div>
+    </main>
+
+    <!-- Side panel (one panel, filled with whichever box is selected) -->
+    <aside id="panel" aria-label="Location details">
+      <div id="panel-handle" role="separator" aria-orientation="vertical" aria-label="Resize panel"></div>
+      <div id="panel-inner">
+        <div class="d-flex align-items-center justify-content-between border-bottom px-3 py-3">
+          <span class="badge text-bg-primary">Location</span>
+          <button type="button" class="btn-close" id="panel-close" aria-label="Close panel"></button>
+        </div>
+
+        <div class="p-3 d-flex flex-column gap-4">
+          <h2 class="h5 mb-0" id="panel-name"></h2>
+
+          <div>
+            <div class="small text-secondary mb-2"><span class="conn-arrow">&rarr;</span> Can exit to</div>
+            <div class="d-flex flex-wrap gap-2" id="list-exits"></div>
+          </div>
+
+          <div>
+            <div class="small text-secondary mb-2"><span class="conn-arrow">&larr;</span> Can be entered from</div>
+            <div class="d-flex flex-wrap gap-2" id="list-entries"></div>
+          </div>
+
+          <p class="text-secondary small mb-0">
+            Drag the grip on the panel's left edge to resize it, all the way to the left side of the screen.
+          </p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('canvas');
+      const sizer  = document.getElementById('sizer');
+      const world  = document.getElementById('world');
+      const layer  = document.getElementById('links-layer');
+      const panel  = document.getElementById('panel');
+      const handle = document.getElementById('panel-handle');
+      const zoomBtn = document.getElementById('zoom-btn');
+
+      const panelName   = document.getElementById('panel-name');
+      const listExits   = document.getElementById('list-exits');
+      const listEntries = document.getElementById('list-entries');
+
+      const SVG_NS    = 'http://www.w3.org/2000/svg';
+      const WORLD     = 8000;   // world size in px (matches the CSS)
+      const GRID      = 24;     // auto-placed boxes snap to the dot grid
+      const COL_W     = 288;    // horizontal slot size used by the auto-layout
+      const ROW_H     = 144;    // vertical slot size used by the auto-layout
+      const MARGIN    = 48;     // minimum free space kept between boxes
+      const MIN_PANEL = 260;
+      const ARROW_GAP = 10;     // space between a box edge and an arrow tip
+
+      const ZOOM_NEEDS_CTRL = true;   // true: Ctrl/Cmd + scroll zooms, plain scroll pans.
+                                      // false: plain scroll wheel zooms.
+      const ZOOM_MAX = 2;
+
+      const snap  = v => Math.round(v / GRID) * GRID;
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      /* =====================================================================
+         LOCATIONS  (text boxes)
+         To add a text box that everyone sees, add one line to this list:
+
+           { id: 'castle', name: 'Sandcastle Keep' },
+
+         - id   : a unique short label with no spaces. Arrows use it.
+         - name : the text shown on the box.
+         - x, y : optional position. Leave them out and the box is placed
+                  automatically in a free spot with space around it.
+                  Add them (e.g. x: 3800, y: 4200) to choose the spot yourself.
+         ===================================================================== */
+      const places = [
+        { id: 'playways',  name: 'The Playways',     x: 3792, y: 3912 },
+        { id: 'plushways', name: 'The Plushways',    x: 4272, y: 3912 },
+        { id: 'bumpys',    name: "Bumpy's Funland",  x: 3408, y: 3696 },
+        { id: 'inn',       name: 'The Anywhere Inn', x: 3408, y: 4128 },
+        { id: 'dale',      name: "Dreamer's Dale",   x: 4680, y: 4128 }
+      ];
+
+      /* =====================================================================
+         ARROWS
+         To add an arrow that everyone sees, add one line to this list:
+
+           { from: 'plushways', to: 'castle', both: false },
+
+         - from, to : the ids of two locations above.
+         - both: false : a person in `from` can exit to `to`, and `to` can be
+                         entered from `from` (a one-way arrow).
+         - both: true  : the same is true in the opposite direction too
+                         (a two-way arrow).
+         ===================================================================== */
+      const links = [
+        { from: 'playways',  to: 'plushways', both: false },
+        { from: 'playways',  to: 'bumpys',    both: true  },
+        { from: 'playways',  to: 'inn',       both: true  },
+        { from: 'bumpys',    to: 'inn',       both: true  },
+        { from: 'dale',      to: 'plushways', both: false }
+      ];
+
+      const byId    = new Map(places.map(p => [p.id, p]));
+      const nodes   = new Map();   // place id -> { el, t, w, h }   (w/h = cached box size)
+      const elNode  = new Map();   // element  -> node
+      const linkEls = new Map();   // link object -> { g, line }
+      let selectedId = null;
+      let zoom = 1;
+
+      /* ---------- Redraw arrows at most once per frame ---------- */
+      let drawQueued = false;
+      function scheduleDraw() {
+        if (drawQueued) return;
+        drawQueued = true;
+        requestAnimationFrame(() => { drawQueued = false; drawLinks(); });
+      }
+
+      // Keep cached box sizes up to date and redraw the arrows.
+      const ro = 'ResizeObserver' in window ? new ResizeObserver(entries => {
+        entries.forEach(en => {
+          const n = elNode.get(en.target);
+          if (n) { n.w = en.target.offsetWidth; n.h = en.target.offsetHeight; }
+        });
+        scheduleDraw();
+      }) : null;
+
+      function placeEl(el, p) {
+        el.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
+      }
+
+      /* ---------- Zoom ---------- */
+      function minZoom() {
+        // never zoom out further than the world fills the screen
+        return clamp(Math.max(canvas.clientWidth, canvas.clientHeight) / WORLD, 0.15, 1);
+      }
+      function updateZoomLabel() { zoomBtn.textContent = Math.round(zoom * 100) + '%'; }
+
+      // Set the zoom level, keeping the world point under (mx, my) fixed on screen.
+      function setZoom(next, mx, my) {
+        next = clamp(next, minZoom(), ZOOM_MAX);
+        if (next === zoom) return;
+        if (mx == null) { mx = canvas.clientWidth / 2; my = canvas.clientHeight / 2; }
+        const wx = (canvas.scrollLeft + mx) / zoom;
+        const wy = (canvas.scrollTop  + my) / zoom;
+        zoom = next;
+        world.style.transform = 'scale(' + zoom + ')';
+        sizer.style.width  = WORLD * zoom + 'px';
+        sizer.style.height = WORLD * zoom + 'px';
+        canvas.scrollLeft = wx * zoom - mx;
+        canvas.scrollTop  = wy * zoom - my;
+        updateZoomLabel();
+      }
+
+      canvas.addEventListener('wheel', e => {
+        if (ZOOM_NEEDS_CTRL && !(e.ctrlKey || e.metaKey)) return;   // plain wheel keeps scrolling
+        e.preventDefault();
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;          // lines -> pixels
+        else if (e.deltaMode === 2) dy *= 400;    // pages -> pixels
+        const r = canvas.getBoundingClientRect();
+        setZoom(zoom * Math.exp(-dy * 0.0018), e.clientX - r.left, e.clientY - r.top);
+      }, { passive: false });
+
+      zoomBtn.addEventListener('click', () => setZoom(1));
+
+      /* ---------- Free-spot finder (keeps boxes apart) ---------- */
+      function findFreeSpot(w, h, cx, cy, selfId) {
+        const rects = [];
+        nodes.forEach((n, id) => {
+          if (id === selfId) return;
+          const pl = byId.get(id);
+          if (pl && pl.x != null) rects.push({ x: pl.x, y: pl.y, w: n.w, h: n.h });
+        });
+        const cands = [];
+        for (let j = -10; j <= 10; j++)
+          for (let i = -10; i <= 10; i++)
+            cands.push({ i, j, d: Math.hypot(i * COL_W, j * ROW_H) });
+        cands.sort((a, b) => a.d - b.d);              // nearest to the target first
+
+        for (const c of cands) {
+          const x = snap(cx + c.i * COL_W - w / 2);
+          const y = snap(cy + c.j * ROW_H - h / 2);
+          if (x < 0 || y < 0 || x + w > WORLD || y + h > WORLD) continue;
+          const clash = rects.some(r =>
+            x < r.x + r.w + MARGIN && x + w + MARGIN > r.x &&
+            y < r.y + r.h + MARGIN && y + h + MARGIN > r.y);
+          if (!clash) return { x, y };
+        }
+        return { x: snap(cx), y: snap(cy) };
+      }
+
+      /* ---------- Create one text box (drag, click-for-panel) ---------- */
+      function createNote(p) {
+        const el = document.createElement('div');
+        el.className = 'note';
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+
+        const t = document.createElement('p');
+        t.className = 'note-title';
+        t.textContent = p.name;
+        el.appendChild(t);
+        world.appendChild(el);
+
+        const node = { el, t, w: el.offsetWidth, h: el.offsetHeight };
+        nodes.set(p.id, node);
+        elNode.set(el, node);
+
+        // No coordinates in the list? Find a free spot near the middle of the world.
+        if (p.x == null || p.y == null) {
+          const s = findFreeSpot(node.w, node.h, WORLD / 2, WORLD / 2, p.id);
+          p.x = s.x; p.y = s.y;
+        }
+        placeEl(el, p);
+
+        /* Drag: free movement, one update per animation frame.
+           The box moves with a transform and only the arrows touching it are redrawn. */
+        let drag = null;
+        let raf = 0;
+        let moved = false;        // true if the last press turned into a drag
+        let wasOpen = false;      // was this box already open when pressed?
+
+        function applyDrag() {
+          raf = 0;
+          if (!drag || !drag.moved) return;
+          p.x = clamp(drag.ox + (drag.cx - drag.sx) / zoom, 0, WORLD - node.w);
+          p.y = clamp(drag.oy + (drag.cy - drag.sy) / zoom, 0, WORLD - node.h);
+          placeEl(el, p);
+          drawLinks(p.id);
+        }
+
+        el.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return;
+          wasOpen = selectedId === p.id && isPanelOpen();
+          moved = false;
+          setSelected(p.id);                       // outline + arrows right away
+          drag = { sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, ox: p.x, oy: p.y, moved: false };
+          el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener('pointermove', e => {
+          if (!drag) return;
+          drag.cx = e.clientX; drag.cy = e.clientY;
+          if (!drag.moved && Math.hypot(drag.cx - drag.sx, drag.cy - drag.sy) > 3) {
+            drag.moved = true;
+            moved = true;
+            el.classList.add('is-dragging');
+          }
+          if (drag.moved && !raf) raf = requestAnimationFrame(applyDrag);
+        });
+        const endDrag = e => {
+          if (!drag) return;
+          const wasDrag = drag.moved;
+          if (raf) { cancelAnimationFrame(raf); applyDrag(); }   // land exactly where the pointer ended
+          drag = null;
+          el.classList.remove('is-dragging');
+          if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+          if (wasDrag) openPanel();
+        };
+        el.addEventListener('pointerup', endDrag);
+        el.addEventListener('pointercancel', endDrag);
+
+        /* Click toggles: first click opens the panel (with outline and arrows),
+           clicking the same box again closes them. */
+        el.addEventListener('click', () => {
+          if (moved) { moved = false; return; }    // the press was a drag, not a click
+          if (wasOpen) deselect(); else openPanel();
+        });
+
+        /* Keyboard: Enter or Space opens the box */
+        el.addEventListener('keydown', e => {
+          if (e.target !== el) return;
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(p.id); }
+        });
+
+        if (ro) ro.observe(el);
+      }
+
+      /* ---------- Arrows ---------- */
+      function center(r) { return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }
+      function rectOf(id) {
+        const p = byId.get(id), n = nodes.get(id);
+        return { x: p.x, y: p.y, w: n.w, h: n.h };
+      }
+      // Where the line between two box centers leaves `a`'s rectangle, pushed out by a small gap.
+      function edgePoint(a, b) {
+        const ca = center(a), cb = center(b);
+        const dx = cb.x - ca.x, dy = cb.y - ca.y;
+        const tx = dx === 0 ? Infinity : (a.w / 2) / Math.abs(dx);
+        const ty = dy === 0 ? Infinity : (a.h / 2) / Math.abs(dy);
+        const t = Math.min(tx, ty);
+        const len = Math.hypot(dx, dy) || 1;
+        return {
+          x: ca.x + dx * t + (dx / len) * ARROW_GAP,
+          y: ca.y + dy * t + (dy / len) * ARROW_GAP
+        };
+      }
+
+      function createLinkEl(l) {
+        if (!byId.has(l.from) || !byId.has(l.to)) {
+          console.warn('Arrow skipped: unknown location id in', l);
+          return false;
+        }
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('class', 'link');
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('marker-end', 'url(#head)');
+        if (l.both) line.setAttribute('marker-start', 'url(#head)');
+        g.appendChild(line);
+        layer.appendChild(g);
+        linkEls.set(l, { g, line });
+        return true;
+      }
+
+      // Redraw arrows. Pass an id to redraw only the arrows touching that box (used while dragging).
+      function drawLinks(onlyId) {
+        links.forEach(l => {
+          if (!linkEls.has(l)) return;
+          if (onlyId && l.from !== onlyId && l.to !== onlyId) return;
+          const { line } = linkEls.get(l);
+          const a = rectOf(l.from), b = rectOf(l.to);
+          const p1 = edgePoint(a, b), p2 = edgePoint(b, a);
+          line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+          line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+        });
+      }
+
+      // Arrows are hidden unless they touch the selected box; they fade in and out.
+      function updateVisibility() {
+        links.forEach(l => {
+          const el = linkEls.get(l);
+          if (!el) return;
+          const show = selectedId && (l.from === selectedId || l.to === selectedId);
+          el.g.classList.toggle('is-visible', !!show);
+        });
+      }
+
+      /* ---------- Panel ---------- */
+      function exitsOf(id) {
+        return links.filter(l => linkEls.has(l) && (l.from === id || (l.both && l.to === id)))
+                    .map(l => (l.from === id ? l.to : l.from));
+      }
+      function entriesOf(id) {
+        return links.filter(l => linkEls.has(l) && (l.to === id || (l.both && l.from === id)))
+                    .map(l => (l.to === id ? l.from : l.to));
+      }
+
+      function fillList(container, ids) {
+        container.textContent = '';
+        if (!ids.length) {
+          const none = document.createElement('span');
+          none.className = 'text-secondary small';
+          none.textContent = 'None';
+          container.appendChild(none);
+          return;
+        }
+        ids.forEach(id => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-sm btn-outline-secondary';
+          b.textContent = byId.get(id).name;
+          b.addEventListener('click', () => select(id));
+          container.appendChild(b);
+        });
+      }
+
+      function isPanelOpen() { return panel.classList.contains('is-open'); }
+      function openPanel() { clampPanel(); panel.classList.add('is-open'); }
+
+      // Outline, arrows and panel contents for a box (without opening the panel).
+      function setSelected(id) {
+        if (selectedId === id) return;
+        selectedId = id;
+        nodes.forEach((node, nid) => node.el.classList.toggle('is-selected', nid === id));
+        panelName.textContent = byId.get(id).name;
+        fillList(listExits,   exitsOf(id));
+        fillList(listEntries, entriesOf(id));
+        updateVisibility();
+      }
+      function select(id) { setSelected(id); openPanel(); }
+
+      function deselect() {
+        selectedId = null;
+        nodes.forEach(node => node.el.classList.remove('is-selected'));
+        updateVisibility();
+        panel.classList.remove('is-open');   // contents stay put while the panel slides out
+      }
+
+      document.getElementById('panel-close').addEventListener('click', deselect);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') deselect(); });
+
+      /* ---------- Panel resizing (drag toward the left edge of the screen) ---------- */
+      function setPanelWidth(px) {
+        const w = Math.max(MIN_PANEL, Math.min(window.innerWidth, px));
+        document.documentElement.style.setProperty('--panel-w', w + 'px');
+      }
+      function clampPanel() {
+        const w = panel.getBoundingClientRect().width;
+        if (w > window.innerWidth) setPanelWidth(window.innerWidth);
+      }
+
+      handle.addEventListener('pointerdown', e => {
+        handle.setPointerCapture(e.pointerId);
+        document.body.classList.add('is-resizing');
+      });
+      handle.addEventListener('pointermove', e => {
+        if (!handle.hasPointerCapture(e.pointerId)) return;
+        setPanelWidth(window.innerWidth - e.clientX);
+      });
+      const endResize = e => {
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+        document.body.classList.remove('is-resizing');
+      };
+      handle.addEventListener('pointerup', endResize);
+      handle.addEventListener('pointercancel', endResize);
+      window.addEventListener('resize', () => { clampPanel(); setZoom(zoom); });
+
+      /* ---------- Drag the empty canvas to pan; a plain click on empty canvas deselects ---------- */
+      let pan = null;
+      canvas.addEventListener('pointerdown', e => {
+        if (e.target !== world && e.target !== sizer && e.target !== canvas) return;   // ignore text boxes / scrollbars
+        if (e.button !== 0) return;
+        pan = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop, moved: false };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!pan) return;
+        const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+        if (!pan.moved && Math.hypot(dx, dy) > 4) {
+          pan.moved = true;
+          canvas.classList.add('is-panning');
+        }
+        if (pan.moved) {
+          canvas.scrollLeft = pan.left - dx;
+          canvas.scrollTop  = pan.top - dy;
+        }
+      });
+      const endPan = e => {
+        if (!pan) return;
+        const wasClick = !pan.moved;
+        pan = null;
+        canvas.classList.remove('is-panning');
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (wasClick && e.type === 'pointerup') deselect();
+      };
+      canvas.addEventListener('pointerup', endPan);
+      canvas.addEventListener('pointercancel', endPan);
+
+      /* ---------- Start up ---------- */
+      // Boxes with fixed positions go first, so auto-placed boxes steer clear of them.
+      places.filter(p => p.x != null && p.y != null).forEach(createNote);
+      places.filter(p => p.x == null || p.y == null).forEach(createNote);
+      links.forEach(createLinkEl);
+      drawLinks();
+      updateVisibility();
+      updateZoomLabel();
+
+      function centerView() {
+        canvas.scrollLeft = (sizer.offsetWidth  - canvas.clientWidth)  / 2;
+        canvas.scrollTop  = (sizer.offsetHeight - canvas.clientHeight) / 2;
+      }
+      centerView();
+      window.addEventListener('load', () => { drawLinks(); centerView(); });
+    })();
+  </script>
+</body>
+</html>
+
 
   <!-- Bootstrap 5 -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
