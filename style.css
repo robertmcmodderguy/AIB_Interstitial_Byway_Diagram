@@ -123,7 +123,7 @@ body.is-resizing { user-select: none; cursor: col-resize; }
   box-shadow: 0 0 0 3px rgba(13, 110, 253, .2);
 }
 .note.is-dragging { cursor: grabbing; z-index: 3; transition: none; }
-.note-title { font-weight: 600; font-size: 1em; margin: 0; overflow-wrap: anywhere; }
+.note-title { font-weight: 400; font-size: 1em; margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- Side panel ----------
    The panel overlays the right side of the screen and slides in with a transform,
