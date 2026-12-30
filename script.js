@@ -67,7 +67,6 @@
         { id: 'underways',  name: 'The Underways'},
         { id: 'dryplaces',  name: 'The Dry Places'},
         { id: 'rustwarren',  name: 'The Rustwarren'},
-        { id: 'dryplaces',  name: 'The Dry Places'},
         { id: 'scarletnarrows',  name: 'The Scarlet Narrows'},
         { id: 'heaps',  name: 'The Heaps'},
         { id: 'glassgarden',  name: 'The Glass Garden'},
