@@ -54,7 +54,7 @@
       const places = [
         { id: 'playways',  name: 'The Playways', x: 3248.4, y: 3935.1},
         { id: 'plushways',  name: 'The Plushways', x: 3670.9, y: 3715.3},
-        { id: 'bumpysfunland',  name: "Bumpy's Funland", x: 3480.2, y: 3872},
+        { id: 'bumpysfunland',  name: "Bumpy's Funland", x: 3514.9, y: 3872.1},
         { id: 'anywhereinn',  name: 'The Anywhere Inn', x: 4000, y: 4000},
         { id: 'dreamersdale',  name: "Dreamer's Dale", x: 3871.6, y: 3891.2},
         { id: 'veldtlands',  name: "The Veldtlands", x: 4596.3, y: 3908.3},
