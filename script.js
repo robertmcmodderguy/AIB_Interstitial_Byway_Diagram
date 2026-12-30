@@ -34,7 +34,8 @@
       const ZOOM_NEEDS_CTRL = true;   // true: Ctrl/Cmd + scroll zooms, plain scroll pans.
                                       // false: plain scroll wheel zooms.
       const ZOOM_MAX = 2;
-
+      const BOX_FONT = 13;
+        
       const snap  = v => Math.round(v / GRID) * GRID;
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
