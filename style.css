@@ -100,10 +100,11 @@ body.is-resizing { user-select: none; cursor: col-resize; }
   z-index: 2;
   /* Sizes are in em: the script sets each box's font-size from the zoom level,
      so the whole box scales without any CSS transform. */
-  width: max-content;
-  min-width: 11.25em;
-  max-width: 18.75em;
-  padding: .875em 1.375em;
+  width: max-content;      /* the box wraps around its text */
+  max-width: 20em;         /* very long names wrap onto a second line */
+  padding: .6em 1em;
+  font-family: Helvetica, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.3;
   text-align: center;
   background: #fffdf9;
   border: 1px solid #e4d9cb;
